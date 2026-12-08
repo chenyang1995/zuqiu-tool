@@ -5,22 +5,23 @@ ZHIPU_API_KEY = os.environ.get("ZHIPU_API_KEY", "")
 
 def get_matches():
     today = datetime.date.today().isoformat()
-    end_day = (datetime.date.today() + datetime.timedelta(days=3)).isoformat()
+    end_day = (datetime.date.today() + datetime.timedelta(days=7)).isoformat()
     host = "api." + "football-data.org"
     url = f"https://{host}/v4/matches?dateFrom={today}&dateTo={end_day}"
     req = urllib.request.Request(url, headers={"X-Auth-Token": FOOTBALL_TOKEN})
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-            matches = [m for m in data.get("matches", []) if m.get("status") in ("TIMED", "SCHEDULED")]
-            return matches[:20]
+            matches = data.get("matches", [])
+            print("Fetched raw count:", len(matches))
+            return matches[:20], ""
     except Exception as e:
         print("Fetch error:", e)
-        return []
+        return [], str(e)
 
 def analyze_with_ai(raw_matches):
     if not raw_matches:
-        return []
+        return [], "接口返回0场比赛"
     brief = []
     for m in raw_matches:
         comp = m.get("competition", {}).get("name", "")
@@ -29,7 +30,7 @@ def analyze_with_ai(raw_matches):
         utc = m.get("utcDate", "")[5:16].replace("T", " ")
         brief.append(f"{comp} {utc} | {home} vs {away}")
 
-    prompt = f"""你是专业足球数据分析师。以下是近期赛程（UTC时间）：
+    prompt = f"""你是专业足球数据分析师。以下是未来几日赛程（UTC时间）：
 {chr(10).join(brief)}
 
 请结合该联赛、球队近期基本面、伤病常规情况及赛程密度，执行极致求稳策略，对每场比赛评估：
@@ -42,7 +43,7 @@ def analyze_with_ai(raw_matches):
 7. t2: 论坛舆论与战意简评（中文，30字以内）
 
 请直接输出合法的 JSON 数组，不要输出任何解释文字，格式如下：
-[{{"lg":"英超 12-09 20:00","vs":"主队中文名 VS 客队中文名","cup":false,"fat":false,"inj":false,"sc":90,"pk":"主胜","t1":"简评1","t2":"简评2"}}]"""
+[{{"lg":"英超 12-12 20:00","vs":"主队中文名 VS 客队中文名","cup":false,"fat":false,"inj":false,"sc":90,"pk":"主胜","t1":"简评1","t2":"简评2"}}]"""
 
     body = json.dumps({
         "model": "glm-4-flash",
@@ -61,16 +62,17 @@ def analyze_with_ai(raw_matches):
             txt = res["choices"][0]["message"]["content"].strip()
             match_json = re.search(r'\[.*\]', txt, re.DOTALL)
             if match_json:
-                return json.loads(match_json.group(0))
-            return json.loads(txt)
+                return json.loads(match_json.group(0)), ""
+            return json.loads(txt), ""
     except Exception as e:
         print("AI error:", e)
-        return []
+        return [], str(e)
 
-matches = get_matches()
-analyzed = analyze_with_ai(matches)
+matches, err1 = get_matches()
+analyzed, err2 = analyze_with_ai(matches)
 out = {
     "updated_at": (datetime.datetime.utcnow() + datetime.timedelta(hours=8)).strftime("%Y-%m-%d %H:%M:%S"),
+    "debug": err1 or err2 or f"成功抓到 {len(analyzed)} 场比赛",
     "matches": analyzed
 }
 with open("data.json", "w", encoding="utf-8") as f:
