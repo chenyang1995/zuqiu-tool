@@ -1,0 +1,25 @@
+name: Daily Match Scan
+on:
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run AI Fetch
+        env:
+          FOOTBALL_TOKEN: ${{ secrets.FOOTBALL_TOKEN }}
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+        run: python fetch.py
+      - name: Commit Data
+        run: |
+          git config user.name "bot"
+          git config user.email "bot@https://github.com"
+          git add data.json
+          git commit -m "update daily matches" || exit 0
+          git push
