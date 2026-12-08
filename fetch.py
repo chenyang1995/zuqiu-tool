@@ -1,7 +1,7 @@
 import os, re, json, datetime, urllib.request
 
-FOOTBALL_TOKEN = os.environ.get("FOOTBALL_TOKEN", "")
-ZHIPU_API_KEY = os.environ.get("ZHIPU_API_KEY", "")
+FOOTBALL_TOKEN = os.environ.get("FOOTBALL_TOKEN", "").strip()
+ZHIPU_API_KEY = os.environ.get("ZHIPU_API_KEY", "").strip()
 
 def get_matches():
     today = datetime.date.today().isoformat()
