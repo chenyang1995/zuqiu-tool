@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-08 19:48:53",
-  "debug": "Invalid header value b'Bearer \\t\\n6c5cd94bb3cd43899d4f73bc09e3a548'",
+  "updated_at": "2026-12-08 19:53:49",
+  "debug": "HTTP Error 401: Unauthorized",
   "matches": []
 }
