@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>私人足彩高确定性筛选助手</title>
+<style>
+body{background:#0b1120;color:#f1f5f9;font-family:-apple-system,sans-serif;padding:20px;margin:0}
+.box{max-width:960px;margin:0 auto}
+.hd{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1e293b;padding-bottom:16px;margin-bottom:20px;flex-wrap:wrap;gap:12px}
+.tag{background:#064e3b;color:#34d399;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:bold}
+.btn{background:#10b981;color:#022c22;border:none;padding:8px 16px;border-radius:8px;font-weight:bold;cursor:pointer}
+.btn:disabled{background:#1e293b;color:#64748b;cursor:not-allowed}
+.panel{background:#111827;border:1px solid #1f2937;border-radius:12px;padding:16px;margin-bottom:20px}
+.rules{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px}
+.rule{background:#1e293b;padding:10px 14px;border-radius:8px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-bottom:28px}
+.card{background:#0f172a;border:2px solid #10b981;border-radius:12px;padding:18px;box-shadow:0 8px 20px rgba(16,185,129,0.15)}
+.row{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.pass{background:#064e3b;color:#34d399;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:bold}
+.fail{background:#4c0519;color:#fb7185;padding:4px 10px;border-radius:6px;font-size:12px}
+.wait{background:#1e293b;color:#94a3b8;padding:4px 10px;border-radius:6px;font-size:12px}
+.pager{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:20px}
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="hd">
+    <div>
+      <span class="tag">云端自动同步版</span> <span id="upd" style="color:#94a3b8;font-size:12px;margin-left:8px"></span>
+      <h1 style="margin:8px 0 4px;font-size:22px">高确定性足彩筛选与风险排除引擎</h1>
+      <div style="color:#94a3b8;font-size:13px">每日自动抓取真实赛程 + AI伤病与舆情评估 → 锁定今日最稳 2 场</div>
+    </div>
+    <button class="btn" onclick="loadData()">刷新云端数据</button>
+  </div>
+  <div class="panel">
+    <div style="font-size:13px;color:#94a3b8;font-weight:bold">第一道防线：一票否决过滤开关</div>
+    <div class="rules">
+      <label class="rule"><input type="checkbox" id="c1" checked onchange="run()">剔除杯赛/友谊赛</label>
+      <label class="rule"><input type="checkbox" id="c2" checked onchange="run()">剔除密集赛程/欧冠分心</label>
+      <label class="rule"><input type="checkbox" id="c3" checked onchange="run()">剔除核心主力伤停</label>
+    </div>
+  </div>
+  <h2 style="color:#34d399;font-size:18px;margin-bottom:14px">今日模型锁定 · 确定性最高 Top 2</h2>
+  <div id="top2" class="grid"></div>
+  <h2 style="color:#e2e8f0;font-size:18px;margin-bottom:14px">全部扫盘明细（第 <span id="pNum">1</span> / <span id="pTotal">1</span> 页）</h2>
+  <div id="list"></div>
+  <div class="pager">
+    <button class="btn" id="prevBtn" onclick="changePage(-1)">上一页</button>
+    <span id="pageInfo" style="font-size:13px;color:#94a3b8">1 / 1</span>
+    <button class="btn" id="nextBtn" onclick="changePage(1)">下一页</button>
+  </div>
+</div>
+<script>
+let rawData=[], curPage=1, pageSize=5, allRes=[], topIds=[];
+const fallback=[{lg:"示例英超 23:00",vs:"阿森纳 VS 南安普顿",cup:false,fat:false,inj:false,sc:95,pk:"主胜",t1:"等待云端首次运行更新真实数据",t2:"请前往 GitHub Actions 点击运行"}];
+async function loadData(){
+  try{
+    const r=await fetch("data.json?t="+Date.now());
+    if(!r.ok)throw new Error();
+    const j=await r.json();
+    document.getElementById("upd").innerText="最后更新："+(j.updated_at||"刚刚");
+    rawData=(j.matches&&j.matches.length)?j.matches:fallback;
+  }catch(e){
+    document.getElementById("upd").innerText="当前为演示数据（等待首次云端同步）";
+    rawData=fallback;
+  }
+  curPage=1; run();
+}
+function run(){
+  const c1=document.getElementById("c1").checked,c2=document.getElementById("c2").checked,c3=document.getElementById("c3").checked;
+  allRes=rawData.map(m=>{
+    let r=[];
+    if(c1&&m.cup)r.push("杯赛轮换");
+    if(c2&&m.fat)r.push("密集赛程");
+    if(c3&&m.inj)r.push("核心伤停");
+    return {...m,r,ok:r.length===0};
+  });
+  const top=allRes.filter(m=>m.ok).sort((a,b)=>b.sc-a.sc).slice(0,2);
+  topIds=top.map(t=>t.vs);
+  document.getElementById("top2").innerHTML=top.length?top.map((m,i)=>`
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <span><b class="tag">精选稳胆 #${i+1}</b> <span style="color:#94a3b8;font-size:12px;margin-left:6px">${m.lg}</span></span>
+        <span style="font-size:22px;font-weight:bold;color:#34d399">${m.sc} 分</span>
+      </div>
+      <div style="font-size:19px;font-weight:bold;margin-bottom:10px">${m.vs}</div>
+      <div style="background:#064e3b;color:#6ee7b7;padding:5px 10px;border-radius:6px;font-size:13px;display:inline-block;margin-bottom:12px">模型方向：${m.pk}</div>
+      <div style="background:#020617;padding:10px;border-radius:8px;font-size:12px;color:#cbd5e1;line-height:1.6">
+        <div><b>【伤病体能】</b>${m.t1}</div>
+        <div><b>【论坛舆情】</b>${m.t2}</div>
+      </div>
+    </div>`).join(""):`<div class="panel">当前条件无符合场次</div>`;
+  renderPage();
+}
+function changePage(d){ curPage+=d; renderPage(); }
+function renderPage(){
+  const total=Math.max(1,Math.ceil(allRes.length/pageSize));
+  if(curPage<1)curPage=1; if(curPage>total)curPage=total;
+  document.getElementById("pNum").innerText=curPage;
+  document.getElementById("pTotal").innerText=total;
+  document.getElementById("pageInfo").innerText=`第 ${curPage} 页 / 共 ${total} 页`;
+  document.getElementById("prevBtn").disabled=(curPage===1);
+  document.getElementById("nextBtn").disabled=(curPage===total);
+  const slice=allRes.slice((curPage-1)*pageSize,curPage*pageSize);
+  document.getElementById("list").innerHTML=slice.map(m=>{
+    let b=topIds.includes(m.vs)?`<span class="pass">入选今日前2</span>`:(!m.ok?`<span class="fail">淘汰：${m.r.join("、")}</span>`:`<span class="wait">备选（未进前2）</span>`);
+    return `<div class="row"><div><div style="font-weight:bold;margin-bottom:4px"><span style="color:#94a3b8;font-size:12px">${m.lg}</span> ${m.vs}</div><div style="font-size:12px;color:#94a3b8">伤病：${m.t1} | 舆情：${m.t2}</div></div><div style="display:flex;align-items:center;gap:12px"><b>${m.sc}分</b>${b}</div></div>`;
+  }).join("");
+}
+loadData();
+</script>
+</body>
+</html>
